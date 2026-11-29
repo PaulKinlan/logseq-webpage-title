@@ -10,6 +10,15 @@ For example:
 
 ![Demo](./Linkify.gif)
 
+## Commands & Shortcuts
+
+- `/Title` (and **Get Link Titles** in the block context menu): Converts all bare HTTP(S) URLs in the block into Markdown or Org-mode links (skipping links that are already formatted).
+- `/Title After Cursor` / `/Title Before Cursor`: Converts the first bare URL after or before the editing cursor.
+- `/Smart Title`: If the cursor is inside or at the boundary of a bare URL, converts only that URL; otherwise if the clipboard contains a URL, pastes it with its title; when whole block(s) are selected, converts all bare URLs in the selection.
+- `/Paste Link with Title`: Pastes a URL from the clipboard formatted with its webpage title.
+
+Keyboard shortcuts for each command can be configured in the plugin settings.
+
 ## Limitations
 
 - It operates cookieless so can't access any pages that would be behind a login or paywall.

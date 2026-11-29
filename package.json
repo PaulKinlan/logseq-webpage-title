@@ -4,29 +4,30 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "format": "prettier --ignore-path .gitignore --write --plugin-search-dir=. .",
+    "format": "prettier --ignore-path .gitignore --write .",
     "prepare": "husky install",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test test/*.test.mjs"
   },
   "main": "dist/index.html",
   "devDependencies": {
-    "@logseq/libs": "latest",
-    "@semantic-release/changelog": "6.0.1",
-    "@semantic-release/exec": "6.0.3",
-    "@semantic-release/git": "10.0.1",
-    "@semantic-release/npm": "9.0.1",
-    "conventional-changelog-conventionalcommits": "4.6.3",
-    "husky": "^7.0.0",
-    "prettier": "^2.4.1",
-    "semantic-release": "19.0.3",
-    "vite": "^2.9.5"
+    "@logseq/libs": "^0.3.4",
+    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/exec": "^7.0.3",
+    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/npm": "^12.0.2",
+    "conventional-changelog-conventionalcommits": "^8.0.0",
+    "happy-dom": "^21.0.4",
+    "husky": "^7.0.4",
+    "prettier": "^3.6.2",
+    "semantic-release": "^24.2.9",
+    "vite": "^6.3.5"
   },
   "logseq": {
     "id": "kinlan_webpage_title-im3ruv4ub"
   },
   "dependencies": {
-    "url-regex": "^5.0.0",
-    "vite-plugin-logseq": "^1.1.2"
+    "url-regex": "^5.0.0"
   },
   "license": "Apache-2.0"
 }

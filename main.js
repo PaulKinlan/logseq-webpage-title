@@ -12,147 +12,15 @@
    limitations under the License.
 */
 import "@logseq/libs";
-import urlRegex from "url-regex";
+import { createCommands } from "./src/commands.mjs";
 
-const decodeHTML = (input) => {
-  if (input == undefined || input === "") {
-    return "";
-  }
-  const doc = new DOMParser().parseFromString(input, "text/html");
-  return doc.documentElement.textContent;
-};
-
-const getTitle = async (url) => {
-  let title = "";
-
-  const response = await fetch(url);
-  const responseText = await response.text();
-  const matches = responseText.match(/<title(\s[^>]+)*>([^<]*)<\/title>/);
-  if (matches !== null && matches.length > 1) {
-    if (matches[2] != null) {
-      title = decodeHTML(matches[2].trim());
-    }
-  }
-
-  if (title === "") {
-    logseq.UI.showMsg(`No title found for ${url}`);
-  }
-
-  return title;
-};
-
-const replaceTitle = async (url, text, urlIndex, offset) => {
-  const title = await getTitle(url);
-  if (title != "") {
-    const { preferredFormat } = await logseq.App.getUserConfigs();
-    const start = text.slice(0, urlIndex);
-    let linkifiedUrl = url; // If there is a new configuration option that we can't handle then just keep the URL.
-    if (preferredFormat === "markdown") {
-      linkifiedUrl = `[${title}](${url})`;
-    } else if (preferredFormat === "org") {
-      linkifiedUrl = `[[${url}][${title}]]`;
-    }
-    const end = text.slice(urlIndex + url.length);
-    text = `${start}${linkifiedUrl}${end}`;
-    offset = urlIndex + url.length;
-  }
-  return { text, offset };
-};
-
-const replaceAllTitle = async ({ uuid }) => {
-  const { content } = await logseq.Editor.getBlock(uuid);
-
-  let text = content;
-
-  // Get's all the urls
-  const urls = text.slice(0).match(urlRegex());
-  let offset = 0;
-
-  // Find all the URL's in the text, then find the first non-markdown and convert. Then finish.
-
-  for (const url of urls) {
-    const urlIndex = text.indexOf(url, offset);
-    if (
-      text.slice(urlIndex - 2, urlIndex) != "](" ||
-      text.slice(urlIndex + url.length, urlIndex + url.length + 1) != ")"
-    ) {
-      // It's a URL that's not wrapped
-      ({ text, offset } = await replaceTitle(url, text, urlIndex, offset));
-      await logseq.Editor.updateBlock(uuid, text);
-      return;
-    }
-    // move down the rest of the string.
-    offset = urlIndex + url.length;
-  }
-};
-
-const replaceTitleAfterCommand = async ({ uuid }) => {
-  const { content } = await logseq.Editor.getBlock(uuid);
-  const { pos } = await logseq.Editor.getEditingCursorPosition();
-
-  let text = content;
-
-  // Get's all the urls.
-  const urls = text.slice(pos).match(urlRegex());
-  let offset = 0;
-
-  // Find all the URL's in the text, then find the first non-markdown and convert. Then finish.
-
-  for (const url of urls) {
-    const urlIndex = text.indexOf(url, offset);
-    if (
-      text.slice(urlIndex - 2, urlIndex) != "](" ||
-      text.slice(urlIndex + url.length, urlIndex + url.length + 1) != ")"
-    ) {
-      // It's a URL that's not wrapped
-      ({ text, offset } = await replaceTitle(url, text, urlIndex, offset));
-      await logseq.Editor.updateBlock(uuid, text);
-      return;
-    }
-    // move down the rest of the string.
-    offset = urlIndex + url.length;
-  }
-};
-
-const replaceTitleBeforeCommand = async ({ uuid }) => {
-  // ISSUE - sometimes if you are really quick the block won't be committed yet.
-  const { content } = await logseq.Editor.getBlock(uuid);
-  const { pos } = await logseq.Editor.getEditingCursorPosition();
-
-  let text = content;
-
-  // Get's all the urls.
-  const urls = text.slice(0, pos).match(urlRegex());
-  urls.reverse();
-
-  let offset = 0;
-
-  // Find all the URL's in the text, then find the last non-markdown and convert. Then finish.
-
-  for (let url of urls) {
-    // HACK
-    url = url.replace(/\)$/, "");
-    const urlIndex = text.lastIndexOf(url);
-    if (
-      text.slice(urlIndex - 2, urlIndex) != "](" ||
-      text.slice(urlIndex + url.length, urlIndex + url.length + 1) != ")"
-    ) {
-      // It's a URL that's not wrapped.
-      ({ text, offset } = await replaceTitle(url, text, urlIndex, offset));
-      await logseq.Editor.updateBlock(uuid, text);
-      return;
-    }
-  }
-};
-
-const createSettingsSchema = () => {
-  // Get settings from useSettingsSchema.
-  return logseq.useSettingsSchema([
+const createSettingsSchema = () =>
+  logseq.useSettingsSchema([
     {
       key: "ReplaceAllTitle",
       title: "Replace all titles",
       description:
-        "The keyboard shortcut at replace all titles in current block. (default: mod+t - Mac: cmd+t | Windows: ctrl+t)",
+        "The keyboard shortcut to replace all titles in current block. (default: null, e.g. mod+t - Mac: cmd+t | Windows: ctrl+t)",
       type: "string",
       default: null,
     },
@@ -160,7 +28,7 @@ const createSettingsSchema = () => {
       key: "ReplaceTitleAfter",
       title: "Replace the title after",
       description:
-        "The keyboard shortcut at replace the first title after cursor. (default: null)",
+        "The keyboard shortcut to replace the first title after cursor. (default: null)",
       type: "string",
       default: null,
     },
@@ -168,113 +36,60 @@ const createSettingsSchema = () => {
       key: "ReplaceTitleBefore",
       title: "Replace the title before",
       description:
-        "The keyboard shortcut at replace the first title before cursor. (default: null)",
+        "The keyboard shortcut to replace the first title before cursor. (default: null)",
+      type: "string",
+      default: null,
+    },
+    {
+      key: "SmartTitle",
+      title: "Smart replace title",
+      description:
+        "Smart shortcut: converts URL at cursor, pastes clipboard URL with title, or converts all URLs in selected block(s). (default: null)",
+      type: "string",
+      default: null,
+    },
+    {
+      key: "PasteLinkWithTitle",
+      title: "Paste link with title",
+      description:
+        "The keyboard shortcut to paste a URL from the clipboard with its webpage title. (default: null)",
       type: "string",
       default: null,
     },
   ]);
-};
-
-const clearKeyboardShortcuts = async (commands) => {
-  // Un-register all shortcuts commands.
-  return await this.logseq.App.unregisterPluginSimpleCommand(
-    this.logseq.baseInfo.id
-  );
-};
-
-const registerKeyboardShortcuts = (commands) => {
-  // register in command panel with shortcut.
-  if (
-    logseq.settings.ReplaceAllTitle != null &&
-    logseq.settings.ReplaceAllTitle != ""
-  ) {
-    logseq.App.registerCommandPalette(
-      {
-        key: "Title",
-        label: "Logseq-webpage-title: Replace all titles",
-        keybinding: {
-          binding: logseq.settings.ReplaceAllTitle,
-          mode: "global",
-        },
-      },
-      replaceAllTitle
-    );
-  }
-  if (
-    logseq.settings.ReplaceTitleAfter != null &&
-    logseq.settings.ReplaceTitleAfter != ""
-  ) {
-    logseq.App.registerCommandPalette(
-      {
-        key: "Title After Cursor",
-        label: "Logseq-webpage-title: Replace the title after",
-        keybinding: {
-          binding: logseq.settings.ReplaceTitleAfter,
-          mode: "global",
-        },
-      },
-      replaceTitleAfterCommand
-    );
-  }
-  if (
-    logseq.settings.ReplaceTitleBefore != null &&
-    logseq.settings.ReplaceTitleBefore != ""
-  ) {
-    logseq.App.registerCommandPalette(
-      {
-        key: "Title Before Cursor",
-        label: "Logseq-webpage-title: Replace the title before",
-        keybinding: {
-          binding: logseq.settings.ReplaceTitleBefore,
-          mode: "global",
-        },
-      },
-      replaceTitleBeforeCommand
-    );
-  }
-};
 
 function main() {
+  const commands = createCommands({ logseq });
+
   logseq.Editor.registerBlockContextMenuItem(
     "Get Link Titles",
-    async ({ uuid }) => {
-      const { content } = await logseq.Editor.getBlock(uuid);
-      let text = content;
-
-      // Get's all the urls.
-      const urls = text.match(urlRegex());
-      let offset = 0;
-
-      for (const url of urls) {
-        const urlIndex = text.indexOf(url, offset);
-        if (
-          text.slice(urlIndex - 2, urlIndex) != "](" ||
-          text.slice(urlIndex + url.length, urlIndex + url.length + 1) != ")"
-        ) {
-          // It's a URL that's not wrapped
-          ({ text, offset } = await replaceTitle(url, text, urlIndex, offset));
-        }
-      }
-
-      await logseq.Editor.updateBlock(uuid, text);
-    }
+    commands.handleBlockContextMenu,
   );
 
-  logseq.Editor.registerSlashCommand("Title", replaceAllTitle);
+  logseq.Editor.registerSlashCommand("Title", commands.replaceAllTitle);
   logseq.Editor.registerSlashCommand(
     "Title After Cursor",
-    replaceTitleAfterCommand
+    commands.replaceTitleAfterCommand,
   );
   logseq.Editor.registerSlashCommand(
     "Title Before Cursor",
-    replaceTitleBeforeCommand
+    commands.replaceTitleBeforeCommand,
+  );
+  logseq.Editor.registerSlashCommand("Smart Title", commands.replaceSmartTitle);
+  logseq.Editor.registerSlashCommand(
+    "Paste Link with Title",
+    commands.pasteLinkWithTitle,
   );
 
   createSettingsSchema();
+  commands.registerKeyboardShortcuts();
 
-  logseq.on("settings:changed", (a, b) => {
-    clearKeyboardShortcuts(a);
-    registerKeyboardShortcuts(a);
+  let shortcutQueue = Promise.resolve();
+  logseq.on("settings:changed", () => {
+    shortcutQueue = shortcutQueue.then(async () => {
+      await commands.clearKeyboardShortcuts();
+      commands.registerKeyboardShortcuts();
+    });
   });
 }
 

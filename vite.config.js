@@ -1,6 +1,16 @@
-import logseqPlugin from "vite-plugin-logseq";
+import { defineConfig } from "vite";
 
-// in the plugins session
-export default {
-  plugins: [logseqPlugin()],
-};
+export default defineConfig(({ command }) => ({
+  base: "./",
+  server:
+    command === "serve"
+      ? {
+          cors: true,
+          host: "localhost",
+          hmr: {
+            host: "localhost",
+          },
+          open: false,
+        }
+      : undefined,
+}));
